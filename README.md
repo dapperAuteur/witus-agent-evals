@@ -80,6 +80,12 @@ runs/<run_id>/
 runs/compare-<a>-vs-<b>.md   provider comparison
 ```
 
+`runs/` is gitignored. Reference artifacts are committed deliberately with `git add -f`:
+four `coach_multiagent` runs (2026-08-03 to 2026-08-07) and
+`runs/judge-stability/20260812-judgments.jsonl`, the 120 raw judgments behind
+[the judge stability probe](datasets/coach_arch_ab/JUDGE-STABILITY-2026-08-12.md)
+(recompute its figures with `npx tsx scripts/recompute-judge-stability.ts`).
+
 Judge failures are never silent passes: a broken judge shows up as `JUDGE_ERROR`
 rationales, and a crashed agent as an error case; both fail loudly in the report.
 

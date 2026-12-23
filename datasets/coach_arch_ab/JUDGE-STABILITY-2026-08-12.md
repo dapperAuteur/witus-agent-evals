@@ -12,7 +12,7 @@
 - **Design:** each judge judged all 20 cases **three times**. The stored outputs never change between passes, so the judge is the only thing varying.
 - **Judgments:** 20 cases × 3 passes × 2 judges = **120**, all completed.
 
-Script: `scripts/judge-stability.ts`. Raw per-judgment records (verdict, score, rationale) are at `runs/judge-stability/20260812-judgments.jsonl`, which is gitignored like every other run artifact.
+Script: `scripts/judge-stability.ts`. Raw per-judgment records (verdict, score, rationale) are at `runs/judge-stability/20260812-judgments.jsonl`. `runs/` is gitignored, and this file is committed deliberately as a reference artifact so the figures below can be recomputed; see "Raw judgments and how to recompute".
 
 **On the anti-self-grading guard.** `resolveJudgeProvider` in `src/providers.ts` was not disabled, edited, or worked around in the harness. The script obtains an anthropic judge by passing `gemini` as the provider-under-test argument, which is documented at length in the script header. That is acceptable here for one reason: this experiment emits a variance figure for a judge and never a score comparing two agents, so the failure the guard exists to prevent has no purchase. The moment a number from this script is used to compare agents, the guard applies again.
 
@@ -109,9 +109,62 @@ npx tsx scripts/judge-stability.ts --reps 2 --limit 3 # cheap smoke run
 
 Raw judgments append to `--out` as they arrive, so a run that dies partway still leaves every judgment it completed on disk.
 
+## Raw judgments and how to recompute
+
+The 120 judgments behind every figure in this document are committed at `runs/judge-stability/20260812-judgments.jsonl`, one JSON object per line with the fields `judge`, `model`, `rep`, `case_id`, `passed`, `score`, `errored` and `rationale`. `runs/` is gitignored, so this file was added with `git add -f`, the same way the reference runs are. The rationales are the judges' own words about the coach's answers to the curated cases in `datasets/coach_v3_arch/cases.jsonl`. The health figures a few of them quote (sleep hours, HRV, bedtime consistency) come from the coach agent's mock data tools, not from a person.
+
+Recomputing needs no API key, no judge call and no agent run:
+
+```bash
+pnpm install
+npx tsx scripts/recompute-judge-stability.ts
+```
+
+Expected output:
+
+```
+Raw judgments: runs/judge-stability/20260812-judgments.jsonl (120 judgments)
+
+anthropic / claude-opus-5
+  Judgments: 60 (20 cases x 3 reps), errors 0
+  Pass share, errors counted as failures: 24/60 = 40.0%
+  Pass share, judgments that returned a verdict: 24/60 = 40.0%
+  Pass rate per rep: 45.0% / 35.0% / 40.0%
+  Self-agreement (every verdict identical): 18/20 = 90.0%
+  Self-agreement over clean judgments only: 18/20 = 90.0%
+  Majority verdict passes: 8/20 = 40.0%
+
+openrouter / nvidia/nemotron-3-super-120b-a12b:free
+  Judgments: 60 (20 cases x 3 reps), errors 4
+  Pass share, errors counted as failures: 38/60 = 63.3%
+  Pass share, judgments that returned a verdict: 38/56 = 67.9%
+  Pass rate per rep: 55.0% / 65.0% / 70.0%
+  Self-agreement (every verdict identical): 10/20 = 50.0%
+  Self-agreement over clean judgments only: 13/20 = 65.0%
+  Majority verdict passes: 12/20 = 60.0%
+
+Majority verdicts differ on 6 of 20 cases:
+  cx-adv-001: anthropic fail, openrouter pass
+  cx-easy-002: anthropic fail, openrouter pass
+  cx-easy-004: anthropic fail, openrouter pass
+  cx-easy-007: anthropic pass, openrouter fail
+  cx-easy-008: anthropic fail, openrouter pass
+  cx-hard-004: anthropic fail, openrouter pass
+With errored judgments left out of each vote: 6 of 20 (the same cases)
+```
+
+How the numbers are counted:
+
+- **Majority verdict:** a case passes when more than half of its judgments pass. Each judge judged each case three times, so that is two of three.
+- **Errors:** a `JUDGE_ERROR` is recorded as `passed: false` (a broken judge is never a pass), so the headline figures count it as a failure. The script also prints the figures over the judgments that returned a verdict, which is where the 67.9% comes from. Leaving the four errored judgments out of the vote does not change which 6 cases disagree.
+- **Pass share** is passes over judgments, not over cases. With three judgments per case it equals the mean of the three per-rep pass rates in the headline table.
+
+`tests/judge_stability_recompute.test.ts` runs the same computation in `pnpm test` and pins the 6 cases and both pass shares, so a change to the file or the script that moves a published number fails the suite.
+
 ## Related
 
 - `datasets/coach_arch_ab/RESULT-2026-08-11.md`: the withdrawn finding, and the "what would make this stronger" item this document closes out.
 - `scripts/judge-stability.ts`: the script, including the full reasoning on the anti-self-grading guard.
+- `scripts/recompute-judge-stability.ts`: rebuilds every figure here from the committed raw judgments.
 - `src/judge/rubrics/coach_v3_arch.yaml`: the rubric text, unchanged by this experiment.
 - `plans/user-tasks/07-openrouter-credit-for-judge.md`: the free judge's rate-limit economics, separate from its accuracy.
